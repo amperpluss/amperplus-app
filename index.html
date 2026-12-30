@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Amperplus" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Amperplus — Смета электрика</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="html2pdf.bundle.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="logo-wrap">
+      <div class="logo-badge">⚡</div>
+      <div>
+        <h1>Amperplus</h1>
+        <p>Профессиональный расчёт смет</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <select class="curr-select" id="currency-select" onchange="changeCurrency(this.value)" title="Выбор валюты">
+        <option value="BYN">BYN</option>
+        <option value="RUB">RUB</option>
+        <option value="USD">USD</option>
+      </select>
+      <button class="btn-icon" onclick="openCalcModal()" title="Калькулятор кабеля">🧮 Расчёт</button>
+      <button class="btn-icon" onclick="openShieldModal()" title="Маркировка электрощита">🏷 Щит</button>
+      <button class="btn-icon" id="btnThemeToggle" onclick="toggleTheme()" title="Сменить тему">🌙</button>
+      <button class="btn-icon" id="btnEditMode" onclick="toggleEditMode()" title="Редактор прайса">⚙️</button>
+    </div>
+  </div>
+  <nav>
+    <button id="nav-work" class="active" onclick="switchTab('work')">🛠 Работа</button>
+    <button id="nav-material" onclick="switchTab('material')">📦 Материал</button>
+    <button id="nav-smeta" onclick="switchTab('smeta')">📄 Смета</button>
+    <button id="nav-objects" onclick="switchTab('objects')">📁 Объекты</button>
+  </nav>
+</header>
+
+<div id="ios-install-banner" class="ios-install-banner" style="display:none;">
+  <div class="ios-install-text">
+    <strong>📲 Добавь на экран «Домой»</strong>
+    <span>Чтобы работало офлайн и iOS не удалила прайс, сметы и лицензию через 7 дней.</span>
+  </div>
+  <div class="ios-install-actions">
+    <button type="button" class="ios-btn-how" onclick="openIosGuideModal()">Как?</button>
+    <button type="button" class="ios-btn-close" onclick="dismissIosBanner()" aria-label="Закрыть">✕</button>
+  </div>
+</div>
+
+<div id="demo-timer-banner" class="license-banner">
+  <span>🔒 Бесплатная версия</span>
+  <button type="button" class="license-banner-btn" onclick="openProModal()">⚡ Активировать PRO</button>
+</div>
+
+<main>
+  <div class="requisites-card">
+    <div id="active-obj-badge" style="display:none; background:#eff6ff; color:#1d4ed8; font-size:11px; font-weight:800; padding:5px 10px; border-radius:8px; margin-bottom:8px;"></div>
+    <div class="req-grid">
+      <div>
+        <label>Подрядчик (ФИО / ИП / Тел.)</label>
+        <input type="text" id="contractor" placeholder="ИП Иванов И.И. | +375 (29) 000-00-00" />
+      </div>
+      <div>
+        <label>Заказчик / Адрес объекта</label>
+        <input type="text" id="client" placeholder="Кв. 45, ул. Ленина 12" />
+      </div>
+    </div>
+  </div>
+
+  <div id="backup-bar" style="display:none; margin-bottom:12px;">
+    <div style="display:flex; gap:8px;">
+      <button class="btn-sm btn-blue" style="flex:1; padding:10px;" onclick="exportBackup()">📤 Сохранить базу</button>
+      <label class="btn-sm btn-green" style="flex:1; padding:10px; text-align:center; cursor:pointer;">
+        📥 Загрузить базу
+        <input type="file" accept=".json,application/json" style="display:none;" onchange="importBackup(this)" />
+      </label>
+    </div>
+  </div>
+
+  <section id="tab-work" class="tab active">
+    <div class="search-box">
+      <input type="search" id="search-work" placeholder="🔍 Поиск по работам..." oninput="renderList('work')" />
+    </div>
+
+    <div class="editor-panel" id="editor-work">
+      <h4 id="ed-title-work">➕ Добавить работу в прайс</h4>
+      <input type="hidden" id="ed-idx-work" value="-1" />
+      <div class="editor-grid">
+        <input type="text" id="ed-cat-work" list="cat-list-work" class="full" placeholder="Выберите категорию из списка или введите новую" onfocus="this.select()" />
+        <datalist id="cat-list-work"></datalist>
+        <input type="text" id="ed-name-work" class="full" placeholder="Наименование работы" />
+        <input type="text" id="ed-unit-work" placeholder="Ед. изм. (шт, м)" value="шт." />
+        <input type="number" step="any" inputmode="decimal" id="ed-price-work" placeholder="Цена" />
+      </div>
+      <button class="btn-full" style="margin-top:8px; padding:10px; font-size:13px;" onclick="saveEditorItem('work')">Сохранить позицию</button>
+    </div>
+
+    <div id="list-work"></div>
+  </section>
+
+  <section id="tab-material" class="tab">
+    <div class="search-box">
+      <input type="search" id="search-material" placeholder="🔍 Поиск по материалам..." oninput="renderList('material')" />
+    </div>
+
+    <div class="editor-panel" id="editor-material">
+      <h4 id="ed-title-material">➕ Добавить материал в прайс</h4>
+      <input type="hidden" id="ed-idx-material" value="-1" />
+      <div class="editor-grid">
+        <input type="text" id="ed-cat-material" list="cat-list-material" class="full" placeholder="Выберите категорию из списка или введите новую" onfocus="this.select()" />
+        <datalist id="cat-list-material"></datalist>
+        <input type="text" id="ed-name-material" class="full" placeholder="Наименование материала" />
+        <input type="text" id="ed-unit-material" placeholder="Ед. изм. (шт, пог.м)" value="шт." />
+        <input type="number" step="any" inputmode="decimal" id="ed-price-material" placeholder="Цена" />
+      </div>
+      <button class="btn-full" style="margin-top:8px; padding:10px; font-size:13px;" onclick="saveEditorItem('material')">Сохранить позицию</button>
+    </div>
+
+    <div id="list-material"></div>
+  </section>
+
+  <section id="tab-smeta" class="tab">
+    <div class="smeta-card">
+      <div id="smeta-items-list"></div>
+
+      <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <span style="font-size:12px; font-weight:800; color:#334155;">📊 Скидка (−) / Надбавка (+), %:</span>
+          <input type="number" step="any" inputmode="decimal" id="smeta-percent" placeholder="0" onfocus="this.select()" oninput="updateSmeta()" style="width:76px; padding:6px 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:16px; font-weight:800; text-align:center;" />
+        </div>
+        <div style="display:flex; gap:5px;">
+          <button type="button" onclick="setSmetaPercent(-10)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#dc2626; cursor:pointer;">-10%</button>
+          <button type="button" onclick="setSmetaPercent(-5)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#dc2626; cursor:pointer;">-5%</button>
+          <button type="button" onclick="setSmetaPercent(0)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#475569; cursor:pointer;">0%</button>
+          <button type="button" onclick="setSmetaPercent(5)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#059669; cursor:pointer;">+5%</button>
+          <button type="button" onclick="setSmetaPercent(10)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#059669; cursor:pointer;">+10%</button>
+        </div>
+      </div>
+
+      <div class="totals-box">
+        <div class="tot-row" id="lbl-breakdown">Работы: 0.00 BYN | Материалы: 0.00 BYN</div>
+        <div class="tot-row" id="lbl-percent-info" style="display:none; font-weight:700; margin-top:2px;"></div>
+        <div class="tot-final" id="lbl-final">ИТОГО: 0.00 BYN</div>
+      </div>
+    </div>
+
+    <button class="btn-full" style="background:#059669;" onclick="saveCurrentObject()">💾 Сохранить смету в Объекты</button>
+    <button class="btn-full" onclick="showBlank()">📄 Бланк сметы</button>
+    <button class="btn-full btn-danger" onclick="resetAll()">🗑 Очистить текущую смету</button>
+  </section>
+
+  <section id="tab-objects" class="tab">
+    <button class="btn-full" style="margin-top:0; margin-bottom:12px;" onclick="createNewObject()">➕ Создать новую смету</button>
+    <div id="objects-list"></div>
+  </section>
+</main>
+
+<div class="floating-dock" id="floatingDock" style="display:none;">
+  <div class="dock-info">
+    <span id="dock-count">Выбрано позиций: 0</span>
+    <strong id="dock-sum">0.00 BYN</strong>
+  </div>
+  <button class="dock-btn" onclick="switchTab('smeta')">Открыть смету →</button>
+</div>
+
+<div class="modal-overlay" id="calc-modal">
+  <div class="modal-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0;">🧮 Калькулятор электрика</h3>
+      <button type="button" class="modal-close-btn" onclick="closeCalcModal()">✕</button>
+    </div>
+    <div style="margin-bottom:10px;">
+      <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Мощность нагрузки (кВт):</label>
+      <input type="number" step="any" inputmode="decimal" id="calc-kw" placeholder="Например: 7.5" oninput="runElectroCalc()" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px;" />
+    </div>
+    <div style="display:flex; gap:14px; margin-bottom:12px; font-size:14px; font-weight:700;">
+      <label><input type="radio" name="calcVolt" value="220" checked onchange="runElectroCalc()" /> 220 В (1 фаза)</label>
+      <label><input type="radio" name="calcVolt" value="380" onchange="runElectroCalc()" /> 380 В (3 фазы)</label>
+    </div>
+    <div id="calc-result" style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:12px;">
+      <div style="font-size:13px; color:#475569; text-align:center;">Введите мощность в кВт для расчёта</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="shield-modal">
+  <div class="modal-box" style="max-width:480px; width:94%;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:17px;">🏷 Маркировка электрощита (DIN 18 мм)</h3>
+      <button type="button" class="modal-close-btn" onclick="closeShieldModal()">✕</button>
+    </div>
+
+    <div style="display:flex; gap:6px; margin-bottom:10px;">
+      <button type="button" onclick="fillPresetShield()" style="flex:1; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:10px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer;">⚡ Типовой щит (шаблон)</button>
+      <button type="button" onclick="clearShieldModules()" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca; border-radius:10px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer;">🗑 Очистить</button>
+    </div>
+
+    <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+      <input type="text" id="sh-label" placeholder="Подпись (напр. Кухня розетки)" style="flex:1; min-width:140px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px;" onkeydown="if(event.key==='Enter') addShieldModule()">
+      <select id="sh-poles" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:14px; font-weight:700;">
+        <option value="1">1P (18мм)</option>
+        <option value="2">2P (36мм)</option>
+        <option value="3">3P (54мм)</option>
+        <option value="4">4P (72мм)</option>
+      </select>
+      <select id="sh-color" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:14px; font-weight:700;">
+        <option value="#ef4444">🔴 Ввод</option>
+        <option value="#3b82f6" selected>🔵 Розетки</option>
+        <option value="#eab308">🟡 Свет</option>
+        <option value="#10b981">🟢 УЗО</option>
+        <option value="#64748b">⚪ Другое</option>
+      </select>
+      <button type="button" onclick="addShieldModule()" style="background:#2563eb; color:#fff; border:none; border-radius:10px; padding:8px 14px; font-weight:800; font-size:16px; cursor:pointer;">+</button>
+    </div>
+
+    <div style="font-size:11.5px; color:#64748b; margin-bottom:6px; font-weight:700;">Предпросмотр рейки (масштаб 1:1 при печати PDF):</div>
+    <div id="shield-preview" style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px; max-height:200px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px;"></div>
+
+    <button type="button" id="btn-export-shield" class="btn-full" onclick="exportShieldPdf()" style="background:#059669; margin:0;">📄 Скачать / Отправить PDF наклеек (1:1)</button>
+  </div>
+</div>
+
+<div class="blank-modal" id="blank-modal">
+  <div class="blank-toolbar">
+    <button class="btn-sm" style="background:#334155; color:#fff; padding:9px 14px;" onclick="closeBlank()">← Назад</button>
+    <button class="btn-sm btn-green" id="btn-download-pdf" style="padding:9px 14px; font-size:13px;" onclick="downloadSmetaPdf()">📥 Скачать / Отправить PDF</button>
+  </div>
+  <div class="blank-scroll">
+    <div class="blank-paper" id="blank-paper-content"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pro-modal">
+  <div class="modal-box" style="max-width:400px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:18px;">👑 Amperplus PRO</h3>
+      <button type="button" class="modal-close-btn" onclick="closeProModal()">✕</button>
+    </div>
+    <div id="pro-safari-warning" class="pro-safari-warning" style="display:none;">
+      ⚠️ Сначала добавьте Amperplus на экран «Домой» (Поделиться → На экран «Домой») и откройте с иконки — у иконки свой постоянный код устройства.
+    </div>
+    <p id="pro-modal-status" style="font-size:12.5px; font-weight:700; color:#475569; margin:0 0 10px;"></p>
+    <p style="font-size:13px; color:#334155; line-height:1.45; margin:0 0 10px;">
+      В бесплатной версии доступно до 5 позиций в смете (калькулятор и маркировка щита работают без ограничений).
+    </p>
+    <div style="background:#ecfdf5; border:1.5px solid #a7f3d0; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+      <div style="font-size:13px; font-weight:800; color:#065f46;">👑 Лицензия навсегда + постоянная поддержка</div>
+      <div style="font-size:12px; color:#047857; margin-top:3px; line-height:1.35;">
+        Оформляется один раз без ежемесячных подписок (окупается с 3–4 розеток). Все будущие обновления и сопровождение — навсегда.
+      </div>
+    </div>
+    <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px; margin-bottom:12px;">
+      <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Ваш код устройства:</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; gap:8px;">
+        <strong id="pro-device-id" style="font-size:15px; color:#0f172a; letter-spacing:0.8px;">IOS-0000-0000</strong>
+        <button type="button" onclick="copyDeviceId()" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">📋 Скопировать</button>
+      </div>
+    </div>
+    <div style="margin-bottom:10px;">
+      <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Введите ключ активации:</label>
+      <input type="text" id="pro-key-input" placeholder="PRO-XXXXXX" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px; font-weight:700; text-transform:uppercase;" />
+    </div>
+    <button type="button" class="btn-full" style="background:#059669; margin-top:4px;" onclick="activateProKey(document.getElementById('pro-key-input').value)">✅ Активировать</button>
+    <button type="button" class="btn-full" style="background:#0284c7; margin-top:8px;" onclick="openTelegramOrder()">💬 Получить ключ в Telegram (@Amperplus1)</button>
+    <button type="button" class="btn-full" style="background:#475569; margin-top:6px; padding:11px; font-size:13px;" onclick="copyTelegramOrderText()">📋 Скопировать текст заказа</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="ios-guide-modal">
+  <div class="modal-box" style="max-width:390px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:17px;">📲 Установка на iPhone</h3>
+      <button type="button" class="modal-close-btn" onclick="closeIosGuideModal()">✕</button>
+    </div>
+    <p style="font-size:13px; color:#475569; margin:0 0 12px; line-height:1.4;">
+      Откройте сайт в <strong>Safari</strong> и добавьте иконку — приложение будет работать на весь экран, без интернета и с постоянным хранилищем данных:
+    </p>
+    <div class="ios-step-list">
+      <div class="ios-step-item">
+        <span class="ios-step-num">1</span>
+        <div>Нажмите кнопку <strong>«Поделиться»</strong> (квадрат со стрелкой вверх <strong>⎋</strong>) в нижней панели Safari.</div>
+      </div>
+      <div class="ios-step-item">
+        <span class="ios-step-num">2</span>
+        <div>Пролистайте меню вниз и выберите <strong>«На экран „Домой“»</strong>.</div>
+      </div>
+      <div class="ios-step-item">
+        <span class="ios-step-num">3</span>
+        <div>Нажмите <strong>«Добавить»</strong> в правом верхнем углу и запускайте Amperplus с новой иконки.</div>
+      </div>
+    </div>
+    <button type="button" class="btn-full" style="margin-top:14px;" onclick="closeIosGuideModal()">Понятно</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="share-ready-modal">
+  <div class="modal-box" style="max-width:360px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:17px;">📄 Файл готов</h3>
+      <button type="button" class="modal-close-btn" onclick="closeShareReadyModal()">✕</button>
+    </div>
+    <p id="share-ready-filename" style="font-size:13px; color:#475569; margin:0 0 14px; word-break:break-all;"></p>
+    <button type="button" id="btn-share-ready-send" class="btn-full" style="background:#059669; margin-top:0;">📤 Отправить / Сохранить в Файлы</button>
+    <button type="button" id="btn-share-ready-download" class="btn-full" style="background:#475569; margin-top:8px; padding:12px; font-size:13.5px;">📥 Скачать напрямую</button>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="pdf.js"></script>
+<script src="license.js"></script>
+<script src="native-save.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js', { scope: './' }).catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
