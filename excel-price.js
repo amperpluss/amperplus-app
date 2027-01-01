@@ -1,5 +1,27 @@
 // Модуль офлайн-импорта и экспорта прайса в Excel (.xlsx / .csv)
 
+function safeGetItemCat(item) {
+  if (typeof getItemCat === 'function') return getItemCat(item);
+  return (item && (item.category || item.cat)) || 'Разное';
+}
+
+function safeSavePrices() {
+  if (typeof savePrices === 'function') {
+    savePrices();
+  } else {
+    try { localStorage.setItem('amperplus_prices', JSON.stringify(prices)); } catch (e) {}
+  }
+}
+
+function safeRefreshPriceUi() {
+  if (typeof updateCategoryLists === 'function') updateCategoryLists();
+  if (typeof renderList === 'function') {
+    renderList('work');
+    renderList('material');
+  }
+  if (typeof updateDock === 'function') updateDock();
+}
+
 async function exportPriceExcel() {
   if (typeof XLSX === 'undefined') {
     alert('Библиотека Excel (xlsx.full.min.js) не загружена!');
@@ -12,7 +34,7 @@ async function exportPriceExcel() {
     const rows = [['Категория', 'Наименование', 'Ед. изм.', 'Цена']];
     (items || []).forEach(item => {
       rows.push([
-        getItemCat(item),
+        safeGetItemCat(item),
         item.name || '',
         item.unit || 'шт.',
         Number(item.price || 0)
@@ -43,13 +65,13 @@ async function exportPriceExcel() {
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 function parsePriceNumber(val) {
   if (typeof val === 'number') return val;
-  if (!val) return NaN;
+  if (val === null || val === undefined || val === '') return NaN;
   const cleaned = String(val)
     .replace(/\s+/g, '')
     .replace(',', '.')
@@ -121,6 +143,37 @@ function parseExcelSheetRows(rows) {
   return result;
 }
 
+function mergePriceList(existing, incoming, mode) {
+  const current = Array.isArray(existing) ? existing : [];
+  if (mode === 'replace') return incoming.slice();
+
+  const keyOf = (x) => (safeGetItemCat(x) + '|' + (x.name || '')).trim().toLowerCase();
+  const map = new Map();
+
+  if (mode === 'sync') {
+    // Оставляем только позиции, которые есть в Excel (удаляем отсутствующие), обновляя цены/ед.
+    const incomingMap = new Map(incoming.map(item => [keyOf(item), item]));
+    current.forEach(item => {
+      const k = keyOf(item);
+      if (incomingMap.has(k)) {
+        const upd = incomingMap.get(k);
+        map.set(k, Object.assign({}, item, upd));
+        incomingMap.delete(k);
+      }
+    });
+    incomingMap.forEach((item, k) => map.set(k, item));
+    return Array.from(map.values());
+  }
+
+  // mode === 'append': обновляем совпадения и добавляем новые позиции
+  current.forEach(item => map.set(keyOf(item), item));
+  incoming.forEach(item => {
+    const k = keyOf(item);
+    map.set(k, Object.assign({}, map.get(k) || {}, item));
+  });
+  return Array.from(map.values());
+}
+
 async function importPriceExcel(input) {
   const file = input.files && input.files[0];
   if (!file) return;
@@ -167,28 +220,36 @@ async function importPriceExcel(input) {
       return;
     }
 
-    const replaceMode = confirm(
+    const choice = (prompt(
       'Найдено позиций:\n' +
       '🛠 Работы: ' + importedWork.length + '\n' +
       '📦 Материалы: ' + importedMat.length + '\n\n' +
-      'Нажмите «ОК» — чтобы ЗАМЕНИТЬ текущий прайс.\n' +
-      'Нажмите «Отмена» — чтобы ДОБАВИТЬ к текущему прайсу.'
-    );
+      'Выберите режим загрузки:\n' +
+      '1 — Добавить/обновить (сохранить старые и удалить лишнее нельзя)\n' +
+      '2 — Синхронизировать (удалить позиции, которых нет в файле)\n' +
+      '3 — Полностью заменить прайс',
+      '1'
+    ) || '').trim();
 
-    if (replaceMode) {
-      if (importedWork.length) prices.work = importedWork;
-      if (importedMat.length) prices.material = importedMat;
-      quantities = { work: {}, material: {} };
-    } else {
-      if (importedWork.length) prices.work = prices.work.concat(importedWork);
-      if (importedMat.length) prices.material = prices.material.concat(importedMat);
+    if (!['1', '2', '3'].includes(choice)) {
+      input.value = '';
+      return;
     }
 
-    savePrices();
-    updateCategoryLists();
-    renderList('work');
-    renderList('material');
-    updateDock();
+    const mode = choice === '3' ? 'replace' : (choice === '2' ? 'sync' : 'append');
+
+    if (importedWork.length || mode === 'replace' || mode === 'sync') {
+      prices.work = mergePriceList(prices.work, importedWork, mode);
+    }
+    if (importedMat.length || mode === 'replace' || mode === 'sync') {
+      prices.material = mergePriceList(prices.material, importedMat, mode);
+    }
+    if (mode === 'replace') {
+      quantities = { work: {}, material: {} };
+    }
+
+    safeSavePrices();
+    safeRefreshPriceUi();
 
     alert('✅ Прайс из Excel успешно загружен!');
   } catch (err) {
