@@ -4,17 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Amperplus" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="format-detection" content="telephone=no" />
   <title>Amperplus — Смета электрика</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="stylesheet" href="style.css" />
   <script src="html2pdf.bundle.min.js"></script>
+  <script src="xlsx.full.min.js"></script>
 </head>
 <body>
 
@@ -47,22 +40,10 @@
   </nav>
 </header>
 
-<div id="ios-install-banner" class="ios-install-banner" style="display:none;">
-  <div class="ios-install-text">
-    <strong>📲 Добавь на экран «Домой»</strong>
-    <span>Чтобы работало офлайн и iOS не удалила прайс, сметы и лицензию через 7 дней.</span>
-  </div>
-  <div class="ios-install-actions">
-    <button type="button" class="ios-btn-how" onclick="openIosGuideModal()">Как?</button>
-    <button type="button" class="ios-btn-close" onclick="dismissIosBanner()" aria-label="Закрыть">✕</button>
-  </div>
-</div>
-
-<div id="demo-timer-banner" class="license-banner">
+<div id="demo-timer-banner" style="background:#fef3c7; border-bottom:1px solid #fcd34d; color:#92400e; padding:8px 14px; font-size:12.5px; font-weight:700; display:flex; justify-content:space-between; align-items:center; gap:8px;">
   <span>🔒 Бесплатная версия</span>
-  <button type="button" class="license-banner-btn" onclick="openProModal()">⚡ Активировать PRO</button>
+  <button onclick="openProModal()" style="background:#d97706; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">⚡ Активировать PRO</button>
 </div>
-
 <main>
   <div class="requisites-card">
     <div id="active-obj-badge" style="display:none; background:#eff6ff; color:#1d4ed8; font-size:11px; font-weight:800; padding:5px 10px; border-radius:8px; margin-bottom:8px;"></div>
@@ -79,11 +60,18 @@
   </div>
 
   <div id="backup-bar" style="display:none; margin-bottom:12px;">
-    <div style="display:flex; gap:8px;">
+    <div style="display:flex; gap:8px; margin-bottom:8px;">
       <button class="btn-sm btn-blue" style="flex:1; padding:10px;" onclick="exportBackup()">📤 Сохранить базу</button>
       <label class="btn-sm btn-green" style="flex:1; padding:10px; text-align:center; cursor:pointer;">
         📥 Загрузить базу
-        <input type="file" accept=".json,application/json" style="display:none;" onchange="importBackup(this)" />
+        <input type="file" accept=".json" style="display:none;" onchange="importBackup(this)" />
+      </label>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-sm btn-blue" style="flex:1; padding:10px; background:#0284c7;" onclick="exportPriceExcel()">📊 Прайс в Excel</button>
+      <label class="btn-sm btn-green" style="flex:1; padding:10px; background:#059669; text-align:center; cursor:pointer;">
+        📥 Загрузить Excel
+        <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importPriceExcel(this)" />
       </label>
     </div>
   </div>
@@ -137,7 +125,7 @@
       <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-top:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
           <span style="font-size:12px; font-weight:800; color:#334155;">📊 Скидка (−) / Надбавка (+), %:</span>
-          <input type="number" step="any" inputmode="decimal" id="smeta-percent" placeholder="0" onfocus="this.select()" oninput="updateSmeta()" style="width:76px; padding:6px 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:16px; font-weight:800; text-align:center;" />
+          <input type="number" step="any" inputmode="decimal" id="smeta-percent" placeholder="0" onfocus="this.select()" oninput="updateSmeta()" style="width:76px; padding:6px 8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:800; text-align:center;" />
         </div>
         <div style="display:flex; gap:5px;">
           <button type="button" onclick="setSmetaPercent(-10)" style="flex:1; padding:6px 4px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; font-size:12px; font-weight:700; color:#dc2626; cursor:pointer;">-10%</button>
@@ -165,7 +153,6 @@
     <div id="objects-list"></div>
   </section>
 </main>
-
 <div class="floating-dock" id="floatingDock" style="display:none;">
   <div class="dock-info">
     <span id="dock-count">Выбрано позиций: 0</span>
@@ -178,11 +165,11 @@
   <div class="modal-box">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
       <h3 style="margin:0;">🧮 Калькулятор электрика</h3>
-      <button type="button" class="modal-close-btn" onclick="closeCalcModal()">✕</button>
+      <button onclick="closeCalcModal()" style="border:none; background:#f1f5f9; width:30px; height:30px; border-radius:8px; font-weight:800; cursor:pointer;">✕</button>
     </div>
     <div style="margin-bottom:10px;">
       <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Мощность нагрузки (кВт):</label>
-      <input type="number" step="any" inputmode="decimal" id="calc-kw" placeholder="Например: 7.5" oninput="runElectroCalc()" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px;" />
+      <input type="number" step="any" inputmode="decimal" id="calc-kw" placeholder="Например: 7.5" oninput="runElectroCalc()" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:15px;" />
     </div>
     <div style="display:flex; gap:14px; margin-bottom:12px; font-size:14px; font-weight:700;">
       <label><input type="radio" name="calcVolt" value="220" checked onchange="runElectroCalc()" /> 220 В (1 фаза)</label>
@@ -198,7 +185,7 @@
   <div class="modal-box" style="max-width:480px; width:94%;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <h3 style="margin:0; font-size:17px;">🏷 Маркировка электрощита (DIN 18 мм)</h3>
-      <button type="button" class="modal-close-btn" onclick="closeShieldModal()">✕</button>
+      <button onclick="closeShieldModal()" style="border:none; background:#f1f5f9; width:30px; height:30px; border-radius:8px; font-weight:800; cursor:pointer;">✕</button>
     </div>
 
     <div style="display:flex; gap:6px; margin-bottom:10px;">
@@ -207,14 +194,14 @@
     </div>
 
     <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-      <input type="text" id="sh-label" placeholder="Подпись (напр. Кухня розетки)" style="flex:1; min-width:140px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px;" onkeydown="if(event.key==='Enter') addShieldModule()">
-      <select id="sh-poles" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:14px; font-weight:700;">
+      <input type="text" id="sh-label" placeholder="Подпись (напр. Кухня розетки)" style="flex:1; min-width:140px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:13px;" onkeydown="if(event.key==='Enter') addShieldModule()">
+      <select id="sh-poles" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:13px; font-weight:700;">
         <option value="1">1P (18мм)</option>
         <option value="2">2P (36мм)</option>
         <option value="3">3P (54мм)</option>
         <option value="4">4P (72мм)</option>
       </select>
-      <select id="sh-color" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:14px; font-weight:700;">
+      <select id="sh-color" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:13px; font-weight:700;">
         <option value="#ef4444">🔴 Ввод</option>
         <option value="#3b82f6" selected>🔵 Розетки</option>
         <option value="#eab308">🟡 Свет</option>
@@ -227,7 +214,7 @@
     <div style="font-size:11.5px; color:#64748b; margin-bottom:6px; font-weight:700;">Предпросмотр рейки (масштаб 1:1 при печати PDF):</div>
     <div id="shield-preview" style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px; max-height:200px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px;"></div>
 
-    <button type="button" id="btn-export-shield" class="btn-full" onclick="exportShieldPdf()" style="background:#059669; margin:0;">📄 Скачать / Отправить PDF наклеек (1:1)</button>
+    <button type="button" class="btn-full" onclick="exportShieldPdf()" style="background:#059669; margin:0;">📄 Скачать / Отправить PDF наклеек (1:1)</button>
   </div>
 </div>
 
@@ -245,10 +232,7 @@
   <div class="modal-box" style="max-width:400px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <h3 style="margin:0; font-size:18px;">👑 Amperplus PRO</h3>
-      <button type="button" class="modal-close-btn" onclick="closeProModal()">✕</button>
-    </div>
-    <div id="pro-safari-warning" class="pro-safari-warning" style="display:none;">
-      ⚠️ Сначала добавьте Amperplus на экран «Домой» (Поделиться → На экран «Домой») и откройте с иконки — у иконки свой постоянный код устройства.
+      <button onclick="closeProModal()" style="border:none; background:#f1f5f9; width:30px; height:30px; border-radius:8px; font-weight:800; cursor:pointer;">✕</button>
     </div>
     <p id="pro-modal-status" style="font-size:12.5px; font-weight:700; color:#475569; margin:0 0 10px;"></p>
     <p style="font-size:13px; color:#334155; line-height:1.45; margin:0 0 10px;">
@@ -262,57 +246,18 @@
     </div>
     <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:10px; margin-bottom:12px;">
       <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Ваш код устройства:</div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; gap:8px;">
-        <strong id="pro-device-id" style="font-size:15px; color:#0f172a; letter-spacing:0.8px;">IOS-0000-0000</strong>
-        <button type="button" onclick="copyDeviceId()" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">📋 Скопировать</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+        <strong id="pro-device-id" style="font-size:16px; color:#0f172a; letter-spacing:1px;">AMP-000000</strong>
+        <button onclick="copyDeviceId()" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer;">📋 Скопировать</button>
       </div>
     </div>
     <div style="margin-bottom:10px;">
       <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Введите ключ активации:</label>
-      <input type="text" id="pro-key-input" placeholder="PRO-XXXXXX" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:16px; font-weight:700; text-transform:uppercase;" />
+      <input type="text" id="pro-key-input" placeholder="PRO-XXXXXX" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px; font-size:15px; font-weight:700; text-transform:uppercase;" />
     </div>
-    <button type="button" class="btn-full" style="background:#059669; margin-top:4px;" onclick="activateProKey(document.getElementById('pro-key-input').value)">✅ Активировать</button>
+    <button class="btn-full" style="background:#059669; margin-top:4px;" onclick="activateProKey(document.getElementById('pro-key-input').value)">✅ Активировать</button>
     <button type="button" class="btn-full" style="background:#0284c7; margin-top:8px;" onclick="openTelegramOrder()">💬 Получить ключ в Telegram (@Amperplus1)</button>
     <button type="button" class="btn-full" style="background:#475569; margin-top:6px; padding:11px; font-size:13px;" onclick="copyTelegramOrderText()">📋 Скопировать текст заказа</button>
-  </div>
-</div>
-
-<div class="modal-overlay" id="ios-guide-modal">
-  <div class="modal-box" style="max-width:390px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <h3 style="margin:0; font-size:17px;">📲 Установка на iPhone</h3>
-      <button type="button" class="modal-close-btn" onclick="closeIosGuideModal()">✕</button>
-    </div>
-    <p style="font-size:13px; color:#475569; margin:0 0 12px; line-height:1.4;">
-      Откройте сайт в <strong>Safari</strong> и добавьте иконку — приложение будет работать на весь экран, без интернета и с постоянным хранилищем данных:
-    </p>
-    <div class="ios-step-list">
-      <div class="ios-step-item">
-        <span class="ios-step-num">1</span>
-        <div>Нажмите кнопку <strong>«Поделиться»</strong> (квадрат со стрелкой вверх <strong>⎋</strong>) в нижней панели Safari.</div>
-      </div>
-      <div class="ios-step-item">
-        <span class="ios-step-num">2</span>
-        <div>Пролистайте меню вниз и выберите <strong>«На экран „Домой“»</strong>.</div>
-      </div>
-      <div class="ios-step-item">
-        <span class="ios-step-num">3</span>
-        <div>Нажмите <strong>«Добавить»</strong> в правом верхнем углу и запускайте Amperplus с новой иконки.</div>
-      </div>
-    </div>
-    <button type="button" class="btn-full" style="margin-top:14px;" onclick="closeIosGuideModal()">Понятно</button>
-  </div>
-</div>
-
-<div class="modal-overlay" id="share-ready-modal">
-  <div class="modal-box" style="max-width:360px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <h3 style="margin:0; font-size:17px;">📄 Файл готов</h3>
-      <button type="button" class="modal-close-btn" onclick="closeShareReadyModal()">✕</button>
-    </div>
-    <p id="share-ready-filename" style="font-size:13px; color:#475569; margin:0 0 14px; word-break:break-all;"></p>
-    <button type="button" id="btn-share-ready-send" class="btn-full" style="background:#059669; margin-top:0;">📤 Отправить / Сохранить в Файлы</button>
-    <button type="button" id="btn-share-ready-download" class="btn-full" style="background:#475569; margin-top:8px; padding:12px; font-size:13.5px;">📥 Скачать напрямую</button>
   </div>
 </div>
 
@@ -321,12 +266,6 @@
 <script src="pdf.js"></script>
 <script src="license.js"></script>
 <script src="native-save.js"></script>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./service-worker.js', { scope: './' }).catch(() => {});
-    });
-  }
-</script>
+<script src="excel-price.js"></script>
 </body>
 </html>
